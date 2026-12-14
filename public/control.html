@@ -102,6 +102,22 @@
   .update-bar b { color: #8a5a00; }
   .update-bar .notes { color: var(--sub); }
   .update-bar button { margin-left: auto; background: #f08c00; color: #fff; }
+  .conn-box {
+    display: flex; align-items: center; gap: 10px; margin-top: 12px;
+    padding: 12px 14px; border-radius: 10px; font-size: 14px; font-weight: 600;
+    background: #f3eef2; color: var(--sub);
+  }
+  .conn-box .icon { font-size: 18px; }
+  .conn-box.connected { background: var(--mint-soft); color: #087f5b; }
+  .conn-box.connecting, .conn-box.waiting { background: #fff4d6; color: #8a5a00; }
+  .conn-box.error { background: #ffe3e3; color: var(--red); }
+  .toast {
+    position: fixed; top: 20px; left: 50%; transform: translate(-50%, -30px);
+    background: var(--mint); color: #fff; font-weight: 700; padding: 14px 24px;
+    border-radius: 99px; box-shadow: 0 8px 24px rgba(18, 184, 134, .35);
+    opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 10;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
 </style>
 </head>
 <body>
@@ -134,11 +150,12 @@
       <div class="row">
         <div>
           <label for="amount">대사가 나오는 후원 금액 (정확히 이 금액만)</label>
-          <input type="number" id="amount" min="1" step="100">
+          <input type="number" id="amount" min="1" step="100" placeholder="예: 1000">
         </div>
         <button class="primary shrink" id="connectBtn">연결</button>
         <button class="ghost shrink" id="disconnectBtn">끊기</button>
       </div>
+      <div class="conn-box" id="connBox"><span class="icon" id="connIcon">⚪</span><span id="connText"></span></div>
       <p class="muted" style="margin:10px 0 0">방송이 꺼져 있으면 기다렸다가 방송을 켜는 순간 자동으로 연결돼요.</p>
     </section>
 
@@ -185,6 +202,7 @@
   </div>
 </main>
 
+<div class="toast" id="toast"></div>
 <script src="/common.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
@@ -236,8 +254,33 @@
       $('statusText').textContent = '프로그램(검은 창)이 꺼져 있어요. 다시 켜 주세요.';
       return;
     }
-    $('dot').className = 'dot ' + state.conn.status;
+    const st = state.conn.status;
+    $('dot').className = 'dot ' + st;
     $('statusText').textContent = state.conn.message;
+
+    // 연결 칸 아래 상태 문구
+    const icons = { connected: '✅', connecting: '⏳', waiting: '⏳', error: '⚠️', idle: '⚪' };
+    $('connBox').className = 'conn-box ' + st;
+    $('connIcon').textContent = icons[st] || '⚪';
+    $('connText').textContent = st === 'connected'
+      ? `${state.conn.channelName || '치지직'} 채널에 연결됐어요! ${Number(state.settings.amount).toLocaleString()}원 후원을 기다리는 중이에요.`
+      : state.conn.message;
+    $('connectBtn').textContent = st === 'connected' ? '다시 연결' : '연결';
+
+    // 연결되는 순간 화면 위에 잠깐 알림
+    if (st === 'connected' && lastConnStatus !== null && lastConnStatus !== 'connected') {
+      showToast(`✅ ${state.conn.channelName || '치지직'} 채널에 연결됐어요!`);
+    }
+    lastConnStatus = st;
+  }
+
+  let lastConnStatus = null;
+  let toastTimer;
+  function showToast(text) {
+    $('toast').textContent = text;
+    $('toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3000);
   }
 
   function renderPreview() {
