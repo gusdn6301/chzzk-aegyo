@@ -33,6 +33,17 @@ function fillLine(line, { myName, fanName, nickname }) {
   });
 }
 
+// "[제목] 대사" → { title, body }. 제목이 없으면 title은 ''
+function splitTitle(line) {
+  const m = String(line).match(/^\s*\[([^\]]{1,40})\]\s*(.*)$/);
+  return m ? { title: m[1].trim(), body: m[2] } : { title: '', body: String(line) };
+}
+
+// 화면에 보여 줄 HTML: 이름 바꾸고, ' / '는 줄바꿈으로
+function lineHtml(line, names) {
+  return esc(fillLine(splitTitle(line).body, names)).replace(/\s\/\s/g, '<br>');
+}
+
 // 서버 상태 실시간 받기
 function subscribe(onState) {
   let es;

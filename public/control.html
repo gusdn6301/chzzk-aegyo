@@ -76,6 +76,8 @@
     margin: 18px 0; padding: 22px; border-radius: 12px; background: #fff7fb; border: 1px dashed #ffc2da;
     font-size: 24px; font-weight: 700; line-height: 1.45; word-break: keep-all;
   }
+  .line-title { margin-top: 16px; font-weight: 700; color: #c2255c; font-size: 14px; }
+  .line-title + .line-big { margin-top: 6px; }
   .actions { display: flex; gap: 10px; margin-top: auto; }
   .actions button { flex: 1; padding: 16px; font-size: 17px; }
   .ticket { font-weight: 500; opacity: .85; }
@@ -223,7 +225,8 @@
       return;
     }
     const s = state.settings;
-    const text = fillLine(cur.line, { myName: s.myName, fanName: s.fanName, nickname: cur.nickname });
+    const title = splitTitle(cur.line).title;
+    const html = lineHtml(cur.line, { myName: s.myName, fanName: s.fanName, nickname: cur.nickname });
     $('now').innerHTML = `
       <div class="who">
         <span class="nick">${esc(cur.nickname)}</span>
@@ -231,7 +234,8 @@
         ${cur.test ? '<span class="tag">테스트</span>' : ''}
       </div>
       ${cur.message ? `<p class="donor-msg">“${esc(cur.message)}”</p>` : ''}
-      <div class="line-big">${esc(text).replace(/\s\/\s/g, '<br>')}</div>
+      ${title ? `<div class="line-title">${esc(title)}</div>` : ''}
+      <div class="line-big">${html}</div>
       <div class="actions">
         <button class="ghost" id="rerollBtn" ${cur.rerollLeft > 0 ? '' : 'disabled'}>🎲 리롤 <span class="ticket">(리롤권 ${cur.rerollLeft}개)</span></button>
         <button class="primary" id="doneBtn">✔ 완료</button>
@@ -287,7 +291,7 @@
     const first = $('lines').value.split('\n').map((l) => l.trim()).filter(Boolean);
     const sample = first.find((l) => /\{/.test(l)) || first[0];
     $('preview').innerHTML = sample
-      ? `<span class="muted">미리보기 · </span>${esc(fillLine(sample, names('치즈냥'))).replace(/\s\/\s/g, '<br>')}`
+      ? `<span class="muted">미리보기 · </span>${lineHtml(sample, names('치즈냥'))}`
       : '<span class="muted">대사가 없어요.</span>';
     $('lineCount').textContent = `(${first.length}개)`;
   }
