@@ -61,16 +61,22 @@ const FALLBACK_LINES = [
   '{닉네임}님, 다음에도 또 와야 해요? 안 오면 {내이름} 삐질 거예요!',
 ];
 
-// default-lines.txt가 있으면 그 대사를 기본으로 씀
-function loadDefaultLines() {
+const FALLBACK_MISS_LINES = [
+  '{내이름} 간식비 냠냠~ 고마워!',
+  '{닉네임}님 고마워요~ 이번엔 꽝이에요!',
+];
+
+// 기본 대사 파일이 있으면 그걸 씀 ('#'으로 시작하는 줄은 설명)
+function loadLinesFile(name, fallback) {
   try {
-    const lines = fs.readFileSync(path.join(__dirname, 'default-lines.txt'), 'utf8')
+    const lines = fs.readFileSync(path.join(__dirname, name), 'utf8')
       .split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
     if (lines.length) return lines;
   } catch {}
-  return FALLBACK_LINES;
+  return fallback;
 }
-const DEFAULT_LINES = loadDefaultLines();
+const DEFAULT_LINES = loadLinesFile('default-lines.txt', FALLBACK_LINES);
+const DEFAULT_MISS_LINES = loadLinesFile('default-miss-lines.txt', FALLBACK_MISS_LINES);
 
 const DEFAULT_SETTINGS = {
   channelUrl: '',
@@ -78,6 +84,9 @@ const DEFAULT_SETTINGS = {
   myName: '',
   fanName: '',
   lines: DEFAULT_LINES,
+  missLines: DEFAULT_MISS_LINES,
+  aegyoSlots: 3, // 룰렛의 애교 칸 개수
+  missSlots: 1,  // 룰렛의 꽝 칸 개수
 };
 
 // ---------- 설정 저장 ----------
@@ -100,20 +109,31 @@ let settings = loadSettings();
 let queue = [];          // 처리할 후원 목록. queue[0]이 지금 화면에 보이는 것.
 let nextId = 1;
 let recentLines = [];    // 같은 대사가 연달아 나오지 않게
+let recentMiss = [];
 let conn = { status: 'idle', message: '채널 링크를 입력하고 연결을 누르세요.', channelName: '' };
 let rerollTick = 0;      // 리롤 애니메이션 신호
 
-function pickLine(exclude) {
-  const lines = settings.lines.filter((l) => l.trim());
-  if (lines.length === 0) return '(대사 목록이 비어 있어요)';
-  let pool = lines.filter((l) => l !== exclude && !recentLines.includes(l));
+function pickFrom(list, recent, exclude) {
+  const lines = list.filter((l) => l.trim());
+  if (lines.length === 0) return '(목록이 비어 있어요)';
+  let pool = lines.filter((l) => l !== exclude && !recent.includes(l));
   if (pool.length === 0) pool = lines.filter((l) => l !== exclude);
   if (pool.length === 0) pool = lines;
   const line = pool[Math.floor(Math.random() * pool.length)];
-  recentLines.push(line);
+  recent.push(line);
   const keep = Math.min(10, Math.floor(lines.length / 2));
-  while (recentLines.length > keep) recentLines.shift();
+  while (recent.length > keep) recent.shift();
   return line;
+}
+
+// 룰렛 돌리기: 애교 칸과 꽝 칸 개수 비율대로 애교 또는 꽝
+function spin(exclude) {
+  const a = Math.max(0, Number(settings.aegyoSlots) || 0);
+  const m = settings.missLines.length ? Math.max(0, Number(settings.missSlots) || 0) : 0;
+  const isMiss = a + m > 0 && Math.random() * (a + m) >= a;
+  return isMiss
+    ? { kind: 'miss', line: pickFrom(settings.missLines, recentMiss, exclude) }
+    : { kind: 'aegyo', line: pickFrom(settings.lines, recentLines, exclude) };
 }
 
 function addDonation({ nickname, amount, message, test }) {
@@ -122,7 +142,7 @@ function addDonation({ nickname, amount, message, test }) {
     nickname: nickname || '익명의 후원자',
     amount,
     message: message || '',
-    line: pickLine(),
+    ...spin(),
     rerollLeft: 1,
     test: !!test,
     time: Date.now(),
@@ -132,7 +152,8 @@ function addDonation({ nickname, amount, message, test }) {
 
 function publicState() {
   return {
-    settings: { channelUrl: settings.channelUrl, amount: settings.amount, myName: settings.myName, fanName: settings.fanName, lines: settings.lines },
+    settings: { channelUrl: settings.channelUrl, amount: settings.amount, myName: settings.myName, fanName: settings.fanName, lines: settings.lines,
+      missLines: settings.missLines, aegyoSlots: settings.aegyoSlots, missSlots: settings.missSlots },
     conn,
     current: queue[0] || null,
     waiting: queue.slice(1),
@@ -345,10 +366,20 @@ const server = http.createServer(async (req, res) => {
         broadcast();
         return sendJson(res, { ok: true });
       }
+      case '/api/slots': {
+        const a = Math.floor(Number(body.aegyoSlots));
+        const m = Math.floor(Number(body.missSlots));
+        if (!(a >= 0 && m >= 0 && a + m > 0 && a <= 100 && m <= 100)) return sendJson(res, { ok: false }, 400);
+        settings.aegyoSlots = a;
+        settings.missSlots = m;
+        saveSettings();
+        broadcast();
+        return sendJson(res, { ok: true });
+      }
       case '/api/lines': {
-        if (!Array.isArray(body.lines)) return sendJson(res, { ok: false }, 400);
-        settings.lines = body.lines.map((l) => String(l).trim()).filter(Boolean);
-        recentLines = [];
+        const clean = (arr) => arr.map((l) => String(l).trim()).filter(Boolean);
+        if (Array.isArray(body.missLines)) { settings.missLines = clean(body.missLines); recentMiss = []; }
+        if (Array.isArray(body.lines)) { settings.lines = clean(body.lines); recentLines = []; }
         saveSettings();
         broadcast();
         return sendJson(res, { ok: true });
@@ -360,7 +391,7 @@ const server = http.createServer(async (req, res) => {
       case '/api/reroll': {
         const cur = queue[0];
         if (cur && cur.rerollLeft > 0 && (!body.id || cur.id === body.id)) {
-          cur.line = pickLine(cur.line);
+          Object.assign(cur, spin(cur.line));
           cur.rerollLeft -= 1;
           rerollTick++;
         }
@@ -368,11 +399,11 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, { ok: true });
       }
       case '/api/lines/reset':
-        settings.lines = [...DEFAULT_LINES];
-        recentLines = [];
+        if (body.kind === 'miss') { settings.missLines = [...DEFAULT_MISS_LINES]; recentMiss = []; }
+        else { settings.lines = [...DEFAULT_LINES]; recentLines = []; }
         saveSettings();
         broadcast();
-        return sendJson(res, { ok: true, lines: settings.lines });
+        return sendJson(res, { ok: true, lines: body.kind === 'miss' ? settings.missLines : settings.lines });
       case '/api/update':
         sendJson(res, { ok: true });
         console.log('[업데이트] 업데이트하고 다시 켤게요…');

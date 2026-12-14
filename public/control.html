@@ -89,6 +89,15 @@
   .muted { color: var(--sub); font-size: 13px; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 8px; }
   .chips button { padding: 4px 10px; font-size: 13px; }
+  textarea#missLines { min-height: 180px; resize: vertical; font-size: 14px; line-height: 1.7; }
+  .slots { display: flex; gap: 10px; align-items: flex-end; }
+  .slots > div { flex: 1; }
+  .odds { margin-top: 10px; display: flex; height: 26px; border-radius: 99px; overflow: hidden; font-size: 13px; font-weight: 700; }
+  .odds span { display: flex; align-items: center; justify-content: center; color: #fff; min-width: 0; white-space: nowrap; overflow: hidden; }
+  .odds .a { background: var(--pink); }
+  .odds .m { background: #748ffc; }
+  .line-title.miss { color: #4263eb; }
+  .line-big.miss { background: #f1f3ff; border-color: #bac8ff; }
   textarea#lines { min-height: 280px; resize: vertical; font-size: 14px; line-height: 1.7; }
   .preview { margin-top: 8px; padding: 10px 12px; background: #faf7f9; border-radius: 10px; font-size: 14px; }
   .copy { display: flex; gap: 8px; }
@@ -187,6 +196,22 @@
     </section>
 
     <section>
+      <h2>룰렛 구성 <span class="saved" id="slotsSaved">저장됨</span></h2>
+      <div class="slots">
+        <div>
+          <label for="aegyoSlots">💗 애교 칸</label>
+          <input type="number" id="aegyoSlots" min="0" max="100" step="1">
+        </div>
+        <div>
+          <label for="missSlots">💨 꽝 칸</label>
+          <input type="number" id="missSlots" min="0" max="100" step="1">
+        </div>
+      </div>
+      <div class="odds" id="odds"></div>
+      <p class="muted" style="margin:10px 0 0">후원이 들어오면 이 칸 개수 비율대로 애교나 꽝이 나와요. 꽝 칸을 0으로 하면 항상 애교가 나와요. 리롤하면 룰렛을 다시 돌려요.</p>
+    </section>
+
+    <section>
       <h2>애교 대사 목록 <span class="muted" id="lineCount"></span> <span class="saved" id="linesSaved">저장됨</span></h2>
       <p class="muted" style="margin:0">한 줄에 대사 하나씩 써 주세요. 대사 안에서 <code> / </code>(앞뒤 띄어쓰기)를 쓰면 방송 화면에서 줄이 바뀌어요. 아래 버튼을 누르면 커서 자리에 넣어 줘요.</p>
       <div class="chips">
@@ -199,6 +224,16 @@
       <div class="row" style="margin-top:10px">
         <button class="primary" id="saveLines">대사 저장</button>
         <button class="ghost shrink" id="resetLines">기본 대사로 되돌리기</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>꽝 멘트 목록 <span class="muted" id="missCount"></span> <span class="saved" id="missSaved">저장됨</span></h2>
+      <p class="muted" style="margin:0 0 8px">룰렛에서 꽝이 나오면 이 중 하나가 나와요. 예: <code>{내이름} 간식비 냠냠~</code></p>
+      <textarea id="missLines" spellcheck="false"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="saveMiss">꽝 멘트 저장</button>
+        <button class="ghost shrink" id="resetMiss">기본 꽝 멘트로 되돌리기</button>
       </div>
     </section>
   </div>
@@ -225,7 +260,8 @@
       return;
     }
     const s = state.settings;
-    const title = splitTitle(cur.line).title;
+    const miss = cur.kind === 'miss';
+    const title = miss ? '💨 꽝!' : splitTitle(cur.line).title;
     const html = lineHtml(cur.line, { myName: s.myName, fanName: s.fanName, nickname: cur.nickname });
     $('now').innerHTML = `
       <div class="who">
@@ -234,8 +270,8 @@
         ${cur.test ? '<span class="tag">테스트</span>' : ''}
       </div>
       ${cur.message ? `<p class="donor-msg">“${esc(cur.message)}”</p>` : ''}
-      ${title ? `<div class="line-title">${esc(title)}</div>` : ''}
-      <div class="line-big">${html}</div>
+      ${title ? `<div class="line-title${miss ? ' miss' : ''}">${esc(title)}</div>` : ''}
+      <div class="line-big${miss ? ' miss' : ''}">${html}</div>
       <div class="actions">
         <button class="ghost" id="rerollBtn" ${cur.rerollLeft > 0 ? '' : 'disabled'}>🎲 리롤 <span class="ticket">(리롤권 ${cur.rerollLeft}개)</span></button>
         <button class="primary" id="doneBtn">✔ 완료</button>
@@ -315,7 +351,11 @@
       $('myName').value = s.settings.myName || '';
       $('fanName').value = s.settings.fanName || '';
       $('lines').value = s.settings.lines.join('\n');
+      $('missLines').value = (s.settings.missLines || []).join('\n');
+      $('aegyoSlots').value = s.settings.aegyoSlots;
+      $('missSlots').value = s.settings.missSlots;
       renderPreview();
+      renderOdds();
     }
     renderStatus();
     renderNow();
@@ -366,6 +406,35 @@
     $('updateBtn').textContent = '업데이트 중…';
     post('/api/update');
   };
+  function renderOdds() {
+    const a = Math.max(0, Number($('aegyoSlots').value) || 0);
+    const m = Math.max(0, Number($('missSlots').value) || 0);
+    const t = a + m;
+    const pa = t ? Math.round((a / t) * 100) : 100;
+    $('odds').innerHTML = `<span class="a" style="flex:${a || (t ? 0 : 1)}">${a ? '애교 ' + pa + '%' : ''}</span>`
+      + `<span class="m" style="flex:${m}">${m ? '꽝 ' + (100 - pa) + '%' : ''}</span>`;
+    $('missCount').textContent = `(${$('missLines').value.split('\n').filter((l) => l.trim()).length}개)`;
+  }
+  let slotTimer;
+  for (const id of ['aegyoSlots', 'missSlots']) {
+    $(id).addEventListener('input', () => {
+      renderOdds();
+      clearTimeout(slotTimer);
+      const a = Number($('aegyoSlots').value), m = Number($('missSlots').value);
+      if (!(a >= 0 && m >= 0 && a + m > 0)) return;
+      slotTimer = setTimeout(() => post('/api/slots', { aegyoSlots: a, missSlots: m }).then(() => flash('slotsSaved')), 400);
+    });
+  }
+  $('missLines').addEventListener('input', renderOdds);
+  $('saveMiss').onclick = () =>
+    post('/api/lines', { missLines: $('missLines').value.split('\n') }).then(() => { flash('missSaved'); renderOdds(); });
+  $('resetMiss').onclick = () => {
+    if (!confirm('지금 꽝 멘트 목록을 지우고 기본 꽝 멘트로 되돌릴까요?')) return;
+    post('/api/lines/reset', { kind: 'miss' }).then((r) => {
+      if (r.lines) { $('missLines').value = r.lines.join('\n'); renderOdds(); flash('missSaved'); }
+    });
+  };
+
   $('resetLines').onclick = () => {
     if (!confirm('지금 대사 목록을 지우고 기본 대사로 되돌릴까요?')) return;
     post('/api/lines/reset').then((r) => {

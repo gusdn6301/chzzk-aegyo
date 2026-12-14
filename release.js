@@ -32,7 +32,7 @@ v.version = kind === 'major' ? `${ma + 1}.0.0` : kind === 'minor' ? `${ma}.${mi 
 v.notes = notes;
 
 // 업데이트로 내려보낼 파일 (data 폴더, 시작.bat, 배포 도구는 제외)
-const files = ['server.js', 'updater.js', 'default-lines.txt', '사용법.md'];
+const files = ['server.js', 'updater.js', 'default-lines.txt', 'default-miss-lines.txt', '사용법.md'];
 for (const f of fs.readdirSync(path.join(ROOT, 'public'))) files.push(`public/${f}`);
 v.files = files.filter((f) => fs.existsSync(path.join(ROOT, f)));
 

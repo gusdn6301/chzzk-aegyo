@@ -49,6 +49,10 @@
     background: #ffe3ef; color: #d6336c; font-size: 28px;
   }
   .title:empty { display: none; }
+  /* 꽝 */
+  .card.miss { border-color: #bac8ff; box-shadow: 0 14px 0 #91a7ff, 0 26px 60px rgba(76, 110, 245, .3); background: linear-gradient(180deg, #ffffff 0%, #f1f3ff 100%); color: #2b3a67; }
+  .card.miss .who { background: #5c7cfa; box-shadow: 0 6px 0 #4263eb; }
+  .card.miss .title { background: #dbe4ff; color: #3b5bdb; }
   .title + .line { margin-top: 10px; }
   .line.shuffle { filter: blur(1.5px); opacity: .75; }
   .line.land { animation: land .5s cubic-bezier(.2, 1.8, .4, 1); }
@@ -123,16 +127,18 @@
 
   function fillCard(cur, s, waiting) {
     $('who').innerHTML = `💗 ${esc(cur.nickname)} <small>${cur.amount.toLocaleString()}원</small>`;
-    setLine(cur.line, s, cur.nickname);
+    setLine(cur.line, s, cur.nickname, cur.kind);
     $('ticket').textContent = cur.rerollLeft > 0 ? `🎟 리롤권 ${cur.rerollLeft}` : '🎟 리롤권 사용';
     $('ticket').className = 'ticket' + (cur.rerollLeft > 0 ? '' : ' used');
     $('queue').textContent = waiting ? `대기 ${waiting}` : '';
     $('queue').style.display = waiting ? '' : 'none';
   }
 
-  function setLine(line, s, nickname) {
+  function setLine(line, s, nickname, kind) {
     const el = $('line');
-    $('title').textContent = splitTitle(line).title;
+    const miss = kind === 'miss';
+    card.classList.toggle('miss', miss);
+    $('title').textContent = miss ? '💨 꽝!' : splitTitle(line).title;
     el.innerHTML = textOf(line, s, nickname);
     const len = splitTitle(line).body.length;
     el.classList.toggle('long', len > 60 && len <= 100);
@@ -140,18 +146,25 @@
   }
 
   async function shuffle(cur, s) {
-    const lines = s.lines.length ? s.lines : [cur.line];
+    // 애교와 꽝을 섞어서 돌리다가 결과에서 멈춤
+    const a = Number(s.aegyoSlots) || 0, m = (s.missLines || []).length ? Number(s.missSlots) || 0 : 0;
+    const pick = () => {
+      const miss = a + m > 0 && Math.random() * (a + m) >= a;
+      const list = miss ? s.missLines : s.lines;
+      return { line: list.length ? list[Math.floor(Math.random() * list.length)] : cur.line, kind: miss ? 'miss' : 'aegyo' };
+    };
     const el = $('line');
     el.classList.add('shuffle');
     for (let i = 0; i < 14; i++) {
-      setLine(lines[Math.floor(Math.random() * lines.length)], s, cur.nickname);
+      const r = pick();
+      setLine(r.line, s, cur.nickname, r.kind);
       await wait(50 + i * 6);
     }
     el.classList.remove('shuffle');
-    setLine(cur.line, s, cur.nickname);
+    setLine(cur.line, s, cur.nickname, cur.kind);
     el.classList.remove('land'); void el.offsetWidth; el.classList.add('land');
     $('stamp').classList.remove('show'); void $('stamp').offsetWidth; $('stamp').classList.add('show');
-    hearts();
+    if (cur.kind !== 'miss') hearts();
   }
 
   async function apply(state) {
@@ -178,7 +191,7 @@
       card.classList.remove('out'); void card.offsetWidth; card.classList.add('in');
       shownId = cur.id;
       shownTick = state.rerollTick;
-      setTimeout(hearts, 250);
+      if (cur.kind !== 'miss') setTimeout(hearts, 250);
       return;
     }
 
