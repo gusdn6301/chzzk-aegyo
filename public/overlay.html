@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>후원 애교 대사 · 방송 화면</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body {
+    font-family: "Jua", "Malgun Gothic", sans-serif;
+    display: flex; align-items: flex-end; justify-content: center;
+    padding-bottom: 90px; box-sizing: border-box;
+  }
+  .card {
+    position: relative; width: 1100px; max-width: 92vw;
+    padding: 34px 56px 40px; border-radius: 40px;
+    background: linear-gradient(180deg, #ffffff 0%, #fff4f9 100%);
+    border: 6px solid #ffb3d1;
+    box-shadow: 0 14px 0 #ff8fbd, 0 26px 60px rgba(255, 95, 158, .35);
+    color: #4a2a3d; text-align: center;
+    opacity: 0; transform: translateY(80px) scale(.85);
+  }
+  .card.in { animation: popIn .6s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+  .card.out { animation: popOut .35s ease-in forwards; }
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(80px) scale(.85); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes popOut {
+    from { opacity: 1; transform: translateY(0) scale(1); }
+    to   { opacity: 0; transform: translateY(60px) scale(.9); }
+  }
+  .who {
+    position: absolute; top: -34px; left: 50%; transform: translateX(-50%);
+    background: #ff5f9e; color: #fff; padding: 10px 30px; border-radius: 99px;
+    font-size: 32px; white-space: nowrap; box-shadow: 0 6px 0 #e0447f;
+  }
+  .who small { font-size: 24px; opacity: .9; margin-left: 6px; }
+  .line {
+    font-size: 54px; line-height: 1.35; word-break: keep-all; margin-top: 22px;
+    min-height: 1.35em;
+  }
+  .line.shuffle { filter: blur(1.5px); opacity: .75; }
+  .line.land { animation: land .5s cubic-bezier(.2, 1.8, .4, 1); }
+  @keyframes land { from { transform: scale(1.25); } to { transform: scale(1); } }
+  .ticket {
+    position: absolute; top: 18px; right: 24px;
+    font-size: 24px; padding: 4px 14px; border-radius: 12px;
+    background: #fff0b3; color: #8a5a00; border: 3px dashed #f2c94c;
+    transform: rotate(6deg); transition: opacity .3s;
+  }
+  .ticket.used { background: #eee; color: #999; border-color: #ccc; text-decoration: line-through; }
+  .stamp {
+    position: absolute; top: 14px; left: 26px; font-size: 34px; color: #ff5f9e;
+    border: 4px solid #ff5f9e; border-radius: 14px; padding: 0 12px;
+    transform: rotate(-12deg) scale(0); opacity: 0;
+  }
+  .stamp.show { animation: stamp .5s cubic-bezier(.2, 1.8, .4, 1) forwards; }
+  @keyframes stamp { to { transform: rotate(-12deg) scale(1); opacity: 1; } }
+  .queue {
+    position: absolute; bottom: -20px; right: 40px;
+    background: #4a2a3d; color: #fff; font-size: 22px; padding: 4px 16px; border-radius: 99px;
+  }
+  .hearts { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  .heart {
+    position: absolute; bottom: 20px; font-size: 34px; opacity: 0;
+    animation: float 1.6s ease-out forwards;
+  }
+  @keyframes float {
+    0% { opacity: 0; transform: translateY(0) scale(.6); }
+    20% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-260px) scale(1.2) rotate(20deg); }
+  }
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div class="who" id="who"></div>
+  <div class="stamp" id="stamp">리롤!</div>
+  <div class="ticket" id="ticket"></div>
+  <div class="line" id="line"></div>
+  <div class="queue" id="queue"></div>
+  <div class="hearts" id="hearts"></div>
+</div>
+
+<script src="/common.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const card = $('card');
+  let shownId = null;
+  let shownTick = null;
+  let busy = Promise.resolve();
+
+  function textOf(line, s, nickname) {
+    return esc(fillLine(line, { myName: s.myName, fanName: s.fanName, nickname })).replace(/\s\/\s/g, '<br>');
+  }
+
+  function hearts() {
+    const box = $('hearts');
+    for (let i = 0; i < 10; i++) {
+      const h = document.createElement('div');
+      h.className = 'heart';
+      h.textContent = ['💗', '💕', '💖', '✨'][i % 4];
+      h.style.left = 5 + Math.random() * 90 + '%';
+      h.style.animationDelay = Math.random() * 0.6 + 's';
+      box.appendChild(h);
+      setTimeout(() => h.remove(), 2400);
+    }
+  }
+
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function fillCard(cur, s, waiting) {
+    $('who').innerHTML = `💗 ${esc(cur.nickname)} <small>${cur.amount.toLocaleString()}원</small>`;
+    $('line').innerHTML = textOf(cur.line, s, cur.nickname);
+    $('ticket').textContent = cur.rerollLeft > 0 ? `🎟 리롤권 ${cur.rerollLeft}` : '🎟 리롤권 사용';
+    $('ticket').className = 'ticket' + (cur.rerollLeft > 0 ? '' : ' used');
+    $('queue').textContent = waiting ? `대기 ${waiting}` : '';
+    $('queue').style.display = waiting ? '' : 'none';
+  }
+
+  async function shuffle(cur, s) {
+    const lines = s.lines.length ? s.lines : [cur.line];
+    const el = $('line');
+    el.classList.add('shuffle');
+    for (let i = 0; i < 14; i++) {
+      el.innerHTML = textOf(lines[Math.floor(Math.random() * lines.length)], s, cur.nickname);
+      await wait(50 + i * 6);
+    }
+    el.classList.remove('shuffle');
+    el.innerHTML = textOf(cur.line, s, cur.nickname);
+    el.classList.remove('land'); void el.offsetWidth; el.classList.add('land');
+    $('stamp').classList.remove('show'); void $('stamp').offsetWidth; $('stamp').classList.add('show');
+    hearts();
+  }
+
+  async function apply(state) {
+    const cur = state && state.current;
+    const s = state && state.settings;
+    const waiting = state ? state.waiting.length : 0;
+
+    if (!cur) {
+      if (shownId !== null) {
+        card.classList.remove('in'); card.classList.add('out');
+        await wait(350);
+        shownId = null;
+      }
+      return;
+    }
+
+    if (cur.id !== shownId) {
+      if (shownId !== null) {
+        card.classList.remove('in'); card.classList.add('out');
+        await wait(400);
+      }
+      fillCard(cur, s, waiting);
+      $('stamp').classList.remove('show');
+      card.classList.remove('out'); void card.offsetWidth; card.classList.add('in');
+      shownId = cur.id;
+      shownTick = state.rerollTick;
+      setTimeout(hearts, 250);
+      return;
+    }
+
+    if (state.rerollTick !== shownTick) {
+      shownTick = state.rerollTick;
+      fillCard(cur, s, waiting);
+      await shuffle(cur, s);
+      return;
+    }
+
+    fillCard(cur, s, waiting); // 이름 변경 등
+  }
+
+  let latest = null;
+  let loadedVersion = null;
+  subscribe((state) => {
+    if (!state) return;
+    if (loadedVersion && state.version !== loadedVersion) return location.reload();
+    loadedVersion = state.version;
+    latest = state;
+    busy = busy.then(() => apply(latest));
+  });
+</script>
+</body>
+</html>

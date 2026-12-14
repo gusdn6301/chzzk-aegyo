@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>후원 애교 대사 · 조작 화면</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #fbf6f8;
+    --panel: #ffffff;
+    --ink: #2b2230;
+    --sub: #7a6d80;
+    --line: #eee3ea;
+    --pink: #ff5f9e;
+    --pink-soft: #ffe3ef;
+    --mint: #12b886;
+    --mint-soft: #ddf7ee;
+    --amber: #f08c00;
+    --red: #e03131;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 16px 24px; border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  header h1 { font-size: 18px; margin: 0; }
+  .status { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: 14px; max-width: 60%; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #bbb; flex: none; }
+  .dot.connected { background: var(--mint); box-shadow: 0 0 0 4px var(--mint-soft); }
+  .dot.connecting, .dot.waiting { background: var(--amber); }
+  .dot.error { background: var(--red); }
+  main {
+    display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 20px; padding: 20px 24px; max-width: 1280px; margin: 0 auto;
+  }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px 20px; margin-bottom: 20px;
+  }
+  section h2 { font-size: 15px; margin: 0 0 12px; color: var(--sub); font-weight: 600; }
+  label { display: block; font-size: 13px; color: var(--sub); margin: 10px 0 4px; }
+  input[type=text], input[type=number], textarea {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+    font: inherit; color: inherit; background: #fff;
+  }
+  input:focus, textarea:focus { outline: 2px solid var(--pink-soft); border-color: var(--pink); }
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  .row > * { flex: 1; }
+  .row > .shrink { flex: none; }
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 10px 16px;
+    cursor: pointer; background: var(--pink-soft); color: #c2255c; transition: transform .08s, filter .15s;
+  }
+  button:hover { filter: brightness(.97); }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+  button.primary { background: var(--pink); color: #fff; }
+  button.ghost { background: #f3eef2; color: var(--ink); }
+
+  /* 지금 후원 카드 */
+  .now { min-height: 260px; display: flex; flex-direction: column; }
+  .now-empty { margin: auto; text-align: center; color: var(--sub); }
+  .now-empty b { display: block; font-size: 18px; color: var(--ink); margin-bottom: 4px; }
+  .who { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .who .nick { font-size: 20px; font-weight: 700; }
+  .who .amt { background: var(--pink-soft); color: #c2255c; font-weight: 700; padding: 2px 10px; border-radius: 99px; font-size: 14px; }
+  .who .tag { font-size: 12px; color: var(--sub); border: 1px solid var(--line); padding: 1px 8px; border-radius: 99px; }
+  .donor-msg { color: var(--sub); margin: 6px 0 0; font-size: 14px; }
+  .line-big {
+    margin: 18px 0; padding: 22px; border-radius: 12px; background: #fff7fb; border: 1px dashed #ffc2da;
+    font-size: 24px; font-weight: 700; line-height: 1.45; word-break: keep-all;
+  }
+  .actions { display: flex; gap: 10px; margin-top: auto; }
+  .actions button { flex: 1; padding: 16px; font-size: 17px; }
+  .ticket { font-weight: 500; opacity: .85; }
+  .waiting-list { list-style: none; margin: 0; padding: 0; }
+  .waiting-list li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .waiting-list li:first-child { border-top: 0; }
+  .waiting-list .n { color: var(--sub); width: 1.6em; flex: none; }
+  .waiting-list .t { color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .muted { color: var(--sub); font-size: 13px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 8px; }
+  .chips button { padding: 4px 10px; font-size: 13px; }
+  textarea#lines { min-height: 280px; resize: vertical; font-size: 14px; line-height: 1.7; }
+  .preview { margin-top: 8px; padding: 10px 12px; background: #faf7f9; border-radius: 10px; font-size: 14px; }
+  .copy { display: flex; gap: 8px; }
+  .copy code { flex: 1; padding: 10px 12px; background: #faf7f9; border-radius: 10px; font-size: 14px; }
+  .saved { color: var(--mint); font-size: 13px; margin-left: 8px; opacity: 0; transition: opacity .2s; }
+  .saved.show { opacity: 1; }
+  .ver { font-size: 12px; color: var(--sub); background: #f3eef2; padding: 2px 8px; border-radius: 99px; }
+  .update-bar {
+    display: none; align-items: center; gap: 12px; padding: 12px 24px;
+    background: #fff4d6; border-bottom: 1px solid #f2d98c; font-size: 14px;
+  }
+  .update-bar.show { display: flex; }
+  .update-bar b { color: #8a5a00; }
+  .update-bar .notes { color: var(--sub); }
+  .update-bar button { margin-left: auto; background: #f08c00; color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>💗 후원 애교 대사</h1>
+  <span class="ver" id="ver"></span>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">서버에 연결하는 중…</span></div>
+</header>
+<div class="update-bar" id="updateBar">
+  <span>🎁 <b>새 버전 <span id="latestVer"></span></b>이 나왔어요.</span>
+  <span class="notes" id="updateNotes"></span>
+  <button id="updateBtn">지금 업데이트</button>
+</div>
+
+<main>
+  <div>
+    <section class="now" id="now"></section>
+    <section>
+      <h2>대기 중인 후원 <span id="waitCount"></span></h2>
+      <ul class="waiting-list" id="waiting"></ul>
+      <p class="muted" id="waitingEmpty">대기 중인 후원이 없어요.</p>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <h2>치지직 연결</h2>
+      <label for="channelUrl">치지직 채널 링크</label>
+      <input type="text" id="channelUrl" placeholder="https://chzzk.naver.com/live/채널ID">
+      <div class="row">
+        <div>
+          <label for="amount">대사가 나오는 후원 금액 (정확히 이 금액만)</label>
+          <input type="number" id="amount" min="1" step="100">
+        </div>
+        <button class="primary shrink" id="connectBtn">연결</button>
+        <button class="ghost shrink" id="disconnectBtn">끊기</button>
+      </div>
+      <p class="muted" style="margin:10px 0 0">방송이 꺼져 있으면 기다렸다가 방송을 켜는 순간 자동으로 연결돼요.</p>
+    </section>
+
+    <section>
+      <h2>이름 <span class="saved" id="namesSaved">저장됨</span></h2>
+      <div class="row">
+        <div>
+          <label for="myName">내 이름 <code>{내이름}</code></label>
+          <input type="text" id="myName" placeholder="예: 모모">
+        </div>
+        <div>
+          <label for="fanName">팬 이름 <code>{팬이름}</code></label>
+          <input type="text" id="fanName" placeholder="예: 모모단">
+        </div>
+      </div>
+      <p class="muted" style="margin:10px 0 0">후원한 사람의 닉네임은 <code>{닉네임}</code>으로 자동으로 들어가요. 이름 뒤의 가/이가, 는/은, 를/을은 받침에 맞춰 바뀌어요.</p>
+    </section>
+
+    <section>
+      <h2>OBS에 넣기</h2>
+      <div class="copy"><code id="overlayUrl"></code><button class="ghost" id="copyBtn">복사</button></div>
+      <p class="muted" style="margin:10px 0 0">OBS → 소스 추가 → 브라우저 → 위 주소를 넣고 너비 1920, 높이 1080으로 설정하세요.</p>
+      <div class="row" style="margin-top:12px">
+        <button class="ghost" id="testBtn">테스트 후원 보내기</button>
+        <button class="ghost" id="clearBtn">대기열 비우기</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>애교 대사 목록 <span class="muted" id="lineCount"></span> <span class="saved" id="linesSaved">저장됨</span></h2>
+      <p class="muted" style="margin:0">한 줄에 대사 하나씩 써 주세요. 대사 안에서 <code> / </code>(앞뒤 띄어쓰기)를 쓰면 방송 화면에서 줄이 바뀌어요. 아래 버튼을 누르면 커서 자리에 넣어 줘요.</p>
+      <div class="chips">
+        <button class="ghost" data-insert="{내이름}">+ 내 이름</button>
+        <button class="ghost" data-insert="{팬이름}">+ 팬 이름</button>
+        <button class="ghost" data-insert="{닉네임}">+ 후원자 닉네임</button>
+      </div>
+      <textarea id="lines" spellcheck="false"></textarea>
+      <div class="preview" id="preview"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="saveLines">대사 저장</button>
+        <button class="ghost shrink" id="resetLines">기본 대사로 되돌리기</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script src="/common.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let state = null;
+  let firstLoad = true;
+  let loadedVersion = null;
+
+  $('overlayUrl').textContent = location.origin + '/overlay';
+
+  function names(nickname) {
+    return { myName: $('myName').value, fanName: $('fanName').value, nickname };
+  }
+
+  function renderNow() {
+    const cur = state && state.current;
+    if (!cur) {
+      $('now').innerHTML = `<div class="now-empty"><b>후원을 기다리는 중이에요</b>설정한 금액의 후원이 들어오면 여기에 대사가 떠요.</div>`;
+      return;
+    }
+    const s = state.settings;
+    const text = fillLine(cur.line, { myName: s.myName, fanName: s.fanName, nickname: cur.nickname });
+    $('now').innerHTML = `
+      <div class="who">
+        <span class="nick">${esc(cur.nickname)}</span>
+        <span class="amt">${cur.amount.toLocaleString()}원</span>
+        ${cur.test ? '<span class="tag">테스트</span>' : ''}
+      </div>
+      ${cur.message ? `<p class="donor-msg">“${esc(cur.message)}”</p>` : ''}
+      <div class="line-big">${esc(text).replace(/\s\/\s/g, '<br>')}</div>
+      <div class="actions">
+        <button class="ghost" id="rerollBtn" ${cur.rerollLeft > 0 ? '' : 'disabled'}>🎲 리롤 <span class="ticket">(리롤권 ${cur.rerollLeft}개)</span></button>
+        <button class="primary" id="doneBtn">✔ 완료</button>
+      </div>`;
+    $('rerollBtn').onclick = () => post('/api/reroll', { id: cur.id });
+    $('doneBtn').onclick = () => post('/api/done', { id: cur.id });
+  }
+
+  function renderWaiting() {
+    const w = state ? state.waiting : [];
+    $('waitCount').textContent = w.length ? `(${w.length})` : '';
+    $('waitingEmpty').style.display = w.length ? 'none' : '';
+    $('waiting').innerHTML = w.map((d, i) => `
+      <li><span class="n">${i + 1}</span><b>${esc(d.nickname)}</b><span class="t">${esc(d.message || '')}</span></li>`).join('');
+  }
+
+  function renderStatus() {
+    if (!state) {
+      $('dot').className = 'dot error';
+      $('statusText').textContent = '프로그램(검은 창)이 꺼져 있어요. 다시 켜 주세요.';
+      return;
+    }
+    $('dot').className = 'dot ' + state.conn.status;
+    $('statusText').textContent = state.conn.message;
+  }
+
+  function renderPreview() {
+    const first = $('lines').value.split('\n').map((l) => l.trim()).filter(Boolean);
+    const sample = first.find((l) => /\{/.test(l)) || first[0];
+    $('preview').innerHTML = sample
+      ? `<span class="muted">미리보기 · </span>${esc(fillLine(sample, names('치즈냥'))).replace(/\s\/\s/g, '<br>')}`
+      : '<span class="muted">대사가 없어요.</span>';
+    $('lineCount').textContent = `(${first.length}개)`;
+  }
+
+  subscribe((s) => {
+    state = s;
+    if (s) {
+      // 업데이트 뒤 서버가 다시 켜지면 화면도 새로 불러옴
+      if (loadedVersion && s.version !== loadedVersion) return location.reload();
+      loadedVersion = s.version;
+      $('ver').textContent = 'v' + s.version;
+      const u = s.update || {};
+      $('updateBar').classList.toggle('show', !!u.available);
+      $('latestVer').textContent = u.latest ? 'v' + u.latest : '';
+      $('updateNotes').textContent = u.notes || '';
+    }
+    if (s && firstLoad) {
+      firstLoad = false;
+      $('channelUrl').value = s.settings.channelUrl || '';
+      $('amount').value = s.settings.amount;
+      $('myName').value = s.settings.myName || '';
+      $('fanName').value = s.settings.fanName || '';
+      $('lines').value = s.settings.lines.join('\n');
+      renderPreview();
+    }
+    renderStatus();
+    renderNow();
+    renderWaiting();
+  });
+
+  function flash(id) {
+    $(id).classList.add('show');
+    setTimeout(() => $(id).classList.remove('show'), 1500);
+  }
+
+  $('connectBtn').onclick = () => post('/api/connect', { channelUrl: $('channelUrl').value, amount: $('amount').value });
+  $('disconnectBtn').onclick = () => post('/api/disconnect');
+  $('amount').addEventListener('change', () => post('/api/amount', { amount: $('amount').value }));
+
+  let nameTimer;
+  for (const id of ['myName', 'fanName']) {
+    $(id).addEventListener('input', () => {
+      renderPreview();
+      clearTimeout(nameTimer);
+      nameTimer = setTimeout(() => post('/api/names', { myName: $('myName').value, fanName: $('fanName').value }).then(() => flash('namesSaved')), 500);
+    });
+  }
+
+  $('lines').addEventListener('input', renderPreview);
+  $('saveLines').onclick = () =>
+    post('/api/lines', { lines: $('lines').value.split('\n') }).then(() => flash('linesSaved'));
+
+  document.querySelectorAll('[data-insert]').forEach((b) => {
+    b.onclick = () => {
+      const ta = $('lines');
+      const t = b.dataset.insert;
+      const { selectionStart: a, selectionEnd: z, value } = ta;
+      ta.value = value.slice(0, a) + t + value.slice(z);
+      ta.focus();
+      ta.selectionStart = ta.selectionEnd = a + t.length;
+      renderPreview();
+    };
+  });
+
+  $('updateBtn').onclick = () => {
+    const busy = state && state.current;
+    const msg = busy
+      ? '지금 화면의 후원과 대기 중인 후원이 사라져요. 그래도 업데이트할까요?\n(설정과 대사는 그대로 남아요)'
+      : '업데이트하고 프로그램을 다시 켤게요. 몇 초 걸려요.\n(설정과 대사는 그대로 남아요)';
+    if (!confirm(msg)) return;
+    $('updateBtn').disabled = true;
+    $('updateBtn').textContent = '업데이트 중…';
+    post('/api/update');
+  };
+  $('resetLines').onclick = () => {
+    if (!confirm('지금 대사 목록을 지우고 기본 대사로 되돌릴까요?')) return;
+    post('/api/lines/reset').then((r) => {
+      if (r.lines) { $('lines').value = r.lines.join('\n'); renderPreview(); flash('linesSaved'); }
+    });
+  };
+  $('testBtn').onclick = () => post('/api/test');
+  $('clearBtn').onclick = () => { if (confirm('대기 중인 후원과 지금 화면의 후원을 모두 지울까요?')) post('/api/clear'); };
+  $('copyBtn').onclick = () => {
+    navigator.clipboard.writeText($('overlayUrl').textContent);
+    $('copyBtn').textContent = '복사됨!';
+    setTimeout(() => ($('copyBtn').textContent = '복사'), 1200);
+  };
+</script>
+</body>
+</html>

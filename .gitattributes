@@ -1,0 +1,2 @@
+# 시작.bat은 CP949 + CRLF 그대로 저장 (GitHub ZIP으로 받아도 그대로 나오게)
+*.bat binary

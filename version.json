@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "repo": "gusdn6301/chzzk-aegyo",
+  "branch": "main",
+  "notes": "",
+  "files": [
+    "server.js",
+    "updater.js",
+    "default-lines.txt",
+    "사용법.md",
+    "public/common.js",
+    "public/control.html",
+    "public/overlay.html"
+  ]
+}
