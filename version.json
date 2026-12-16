@@ -1,8 +1,8 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "repo": "gusdn6301/chzzk-aegyo",
   "branch": "main",
-  "notes": "꽝 칸 추가, 새 애교 대사 205개(항목 이름 표시), 연결 상태 표시",
+  "notes": "확정 룰렛·꽝 있는 룰렛 가격 따로 설정, 배수 후원 시 연차",
   "files": [
     "server.js",
     "updater.js",
