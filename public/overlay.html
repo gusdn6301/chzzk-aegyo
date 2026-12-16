@@ -38,6 +38,8 @@
     font-size: 32px; white-space: nowrap; box-shadow: 0 6px 0 #e0447f;
   }
   .who small { font-size: 24px; opacity: .9; margin-left: 6px; }
+  .who .spin { font-size: 24px; margin-left: 8px; padding: 2px 12px; border-radius: 99px; background: #fff; color: #ff5f9e; }
+  .card.miss .who .spin { color: #4263eb; }
   .line {
     font-size: 54px; line-height: 1.35; word-break: keep-all; margin-top: 22px;
     min-height: 1.35em;
@@ -126,7 +128,10 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   function fillCard(cur, s, waiting) {
-    $('who').innerHTML = `💗 ${esc(cur.nickname)} <small>${cur.amount.toLocaleString()}원</small>`;
+    const tags = [cur.amount.toLocaleString() + '원'];
+    if (cur.mode === 'sure') tags.push('확정');
+    $('who').innerHTML = `💗 ${esc(cur.nickname)} <small>${tags.join(' · ')}</small>`
+      + (cur.spinTotal > 1 ? ` <span class="spin">${cur.spinNo}/${cur.spinTotal}연차</span>` : '');
     setLine(cur.line, s, cur.nickname, cur.kind);
     $('ticket').textContent = cur.rerollLeft > 0 ? `🎟 리롤권 ${cur.rerollLeft}` : '🎟 리롤권 사용';
     $('ticket').className = 'ticket' + (cur.rerollLeft > 0 ? '' : ' used');
@@ -147,7 +152,9 @@
 
   async function shuffle(cur, s) {
     // 애교와 꽝을 섞어서 돌리다가 결과에서 멈춤
-    const a = Number(s.aegyoSlots) || 0, m = (s.missLines || []).length ? Number(s.missSlots) || 0 : 0;
+    // 확정 룰렛은 애교만 섞음
+    const a = cur.mode === 'sure' ? 1 : Number(s.aegyoSlots) || 0;
+    const m = cur.mode !== 'sure' && (s.missLines || []).length ? Number(s.missSlots) || 0 : 0;
     const pick = () => {
       const miss = a + m > 0 && Math.random() * (a + m) >= a;
       const list = miss ? s.missLines : s.lines;

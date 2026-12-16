@@ -80,7 +80,8 @@ const DEFAULT_MISS_LINES = loadLinesFile('default-miss-lines.txt', FALLBACK_MISS
 
 const DEFAULT_SETTINGS = {
   channelUrl: '',
-  amount: 1000,
+  amount: 1000,   // 꽝 있는 룰렛 가격 (0이면 안 씀). 배수로 후원하면 그만큼 연차
+  surePrice: 0,   // 확정 룰렛(애교만) 가격 (0이면 안 씀)
   myName: '',
   fanName: '',
   lines: DEFAULT_LINES,
@@ -126,8 +127,9 @@ function pickFrom(list, recent, exclude) {
   return line;
 }
 
-// 룰렛 돌리기: 애교 칸과 꽝 칸 개수 비율대로 애교 또는 꽝
-function spin(exclude) {
+// 룰렛 돌리기: 확정 룰렛은 항상 애교, 꽝 있는 룰렛은 칸 개수 비율대로 애교 또는 꽝
+function spin(exclude, mode) {
+  if (mode === 'sure') return { kind: 'aegyo', line: pickFrom(settings.lines, recentLines, exclude) };
   const a = Math.max(0, Number(settings.aegyoSlots) || 0);
   const m = settings.missLines.length ? Math.max(0, Number(settings.missSlots) || 0) : 0;
   const isMiss = a + m > 0 && Math.random() * (a + m) >= a;
@@ -136,23 +138,51 @@ function spin(exclude) {
     : { kind: 'aegyo', line: pickFrom(settings.lines, recentLines, exclude) };
 }
 
-function addDonation({ nickname, amount, message, test }) {
-  queue.push({
-    id: nextId++,
-    nickname: nickname || '익명의 후원자',
-    amount,
-    message: message || '',
-    ...spin(),
-    rerollLeft: 1,
-    test: !!test,
-    time: Date.now(),
-  });
+const MAX_SPINS = 50; // 한 번 후원으로 도는 연차 최대 횟수
+
+// 후원 금액이 어느 룰렛의 몇 연차인지. 확정 룰렛 가격의 배수면 확정 룰렛이 먼저.
+function matchRoulette(amount) {
+  const sure = Number(settings.surePrice) || 0;
+  const miss = Number(settings.amount) || 0;
+  if (!(amount > 0)) return null;
+  if (sure > 0 && amount % sure === 0) return { mode: 'sure', count: amount / sure };
+  if (miss > 0 && amount % miss === 0) return { mode: 'miss', count: amount / miss };
+  return null;
+}
+
+function pricesText() {
+  const parts = [];
+  if (settings.surePrice > 0) parts.push(`확정 룰렛 ${Number(settings.surePrice).toLocaleString()}원`);
+  if (settings.amount > 0) parts.push(`꽝 있는 룰렛 ${Number(settings.amount).toLocaleString()}원`);
+  return parts.length ? parts.join(', ') : '룰렛 가격 없음';
+}
+function waitingMessage() {
+  return `${conn.channelName || '채널'} 후원을 기다리는 중이에요. (${pricesText()}, 배수면 연차)`;
+}
+
+function addDonation({ nickname, amount, message, test, mode, count }) {
+  const total = Math.min(MAX_SPINS, Math.max(1, Math.floor(count) || 1));
+  for (let i = 1; i <= total; i++) {
+    queue.push({
+      id: nextId++,
+      nickname: nickname || '익명의 후원자',
+      amount,
+      message: i === 1 ? (message || '') : '',
+      mode,             // 'sure' 확정 룰렛, 'miss' 꽝 있는 룰렛
+      spinNo: i,        // 몇 번째 연차인지
+      spinTotal: total, // 모두 몇 연차인지
+      ...spin(null, mode),
+      rerollLeft: 1,
+      test: !!test,
+      time: Date.now(),
+    });
+  }
   broadcast();
 }
 
 function publicState() {
   return {
-    settings: { channelUrl: settings.channelUrl, amount: settings.amount, myName: settings.myName, fanName: settings.fanName, lines: settings.lines,
+    settings: { channelUrl: settings.channelUrl, amount: settings.amount, surePrice: settings.surePrice, myName: settings.myName, fanName: settings.fanName, lines: settings.lines,
       missLines: settings.missLines, aegyoSlots: settings.aegyoSlots, missSlots: settings.missSlots },
     conn,
     current: queue[0] || null,
@@ -270,7 +300,8 @@ async function connect(mySession) {
         sock.send(JSON.stringify({ ver: '2', cmd: 10000 }));
         break;
       case 10100: // 연결 완료
-        setConn('connected', `${channelName || '채널'} 후원을 기다리는 중이에요. (${settings.amount.toLocaleString()}원 후원만)`, { channelName });
+        conn.channelName = channelName;
+        setConn('connected', waitingMessage(), { channelName });
         break;
       case 93102: // 후원
         handleDonations(msg.bdy);
@@ -297,9 +328,8 @@ function handleDonations(bdy) {
     const amount = Number(extras.payAmount);
     const nickname = extras.isAnonymous ? '익명의 후원자' : (profile?.nickname || extras.nickname || '익명의 후원자');
     console.log(`[후원] ${nickname} ${amount}원 ${extras.donationType || ''} "${item.msg || ''}"`);
-    if (amount === Number(settings.amount)) {
-      addDonation({ nickname, amount, message: item.msg });
-    }
+    const r = matchRoulette(amount);
+    if (r) addDonation({ nickname, amount, message: item.msg, ...r });
   }
 }
 
@@ -341,18 +371,18 @@ const server = http.createServer(async (req, res) => {
     switch (p) {
       case '/api/connect': {
         if (typeof body.channelUrl === 'string') settings.channelUrl = body.channelUrl.trim();
-        const amt = Math.floor(Number(body.amount));
-        if (amt > 0) settings.amount = amt;
         saveSettings();
         startConnection();
         return sendJson(res, { ok: true });
       }
-      case '/api/amount': {
-        const amt = Math.floor(Number(body.amount));
-        if (!(amt > 0)) return sendJson(res, { ok: false, error: '금액을 숫자로 입력해 주세요.' }, 400);
-        settings.amount = amt;
+      case '/api/prices': {
+        const miss = Math.floor(Number(body.missPrice));
+        const sure = Math.floor(Number(body.surePrice));
+        if (!(miss >= 0 && sure >= 0 && miss + sure > 0)) return sendJson(res, { ok: false, error: '가격을 확인해 주세요. 둘 중 하나는 0보다 커야 해요.' }, 400);
+        settings.amount = miss;
+        settings.surePrice = sure;
         saveSettings();
-        if (conn.status === 'connected') conn.message = `${conn.channelName || '채널'} 후원을 기다리는 중이에요. (${amt.toLocaleString()}원 후원만)`;
+        if (conn.status === 'connected') conn.message = waitingMessage();
         broadcast();
         return sendJson(res, { ok: true });
       }
@@ -391,7 +421,7 @@ const server = http.createServer(async (req, res) => {
       case '/api/reroll': {
         const cur = queue[0];
         if (cur && cur.rerollLeft > 0 && (!body.id || cur.id === body.id)) {
-          Object.assign(cur, spin(cur.line));
+          Object.assign(cur, spin(cur.line, cur.mode));
           cur.rerollLeft -= 1;
           rerollTick++;
         }
@@ -410,9 +440,14 @@ const server = http.createServer(async (req, res) => {
         disconnect();
         setTimeout(() => process.exit(RESTART_CODE), 300);
         return;
-      case '/api/test':
-        addDonation({ nickname: '테스트 후원자', amount: settings.amount, message: '테스트 후원이에요', test: true });
+      case '/api/test': {
+        const mode = body.mode === 'sure' ? 'sure' : 'miss';
+        const price = Number(mode === 'sure' ? settings.surePrice : settings.amount) || 0;
+        if (!(price > 0)) return sendJson(res, { ok: false, error: '이 룰렛은 가격이 0이라 꺼져 있어요.' }, 400);
+        const count = Math.min(MAX_SPINS, Math.max(1, Math.floor(Number(body.count)) || 1));
+        addDonation({ nickname: '테스트 후원자', amount: price * count, message: '테스트 후원이에요', test: true, mode, count });
         return sendJson(res, { ok: true });
+      }
       case '/api/clear':
         queue = [];
         broadcast();
